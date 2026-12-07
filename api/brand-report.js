@@ -42,37 +42,62 @@ export default async function handler(req, res) {
     const pages = pdfDoc.getPages();
     const totalPages = pages.length;
 
+    const navy = rgb(0.07, 0.16, 0.32);
+    const teal = rgb(0.05, 0.48, 0.52);
+    const slate = rgb(0.32, 0.36, 0.44);
+    const lightTint = rgb(0.96, 0.98, 0.99);
+    const borderSoft = rgb(0.80, 0.85, 0.90);
+
     for (let i = 0; i < totalPages; i++) {
       const page = pages[i];
       const { width, height } = page.getSize();
 
-      // 1. Hide top tie-up logo & "Lab Report" above NAME / UHID details
+      // 1. Clean top header area & place crisp compact Selfcare logo
       page.drawRectangle({
         x: 0,
-        y: height - 92,
+        y: height - 88,
         width: width,
-        height: 92,
+        height: 88,
         color: rgb(1, 1, 1)
       });
 
-      // Add top-left Selfcare logo
       if (cornerImg) {
-        const maxW = 135;
-        const maxH = 44;
+        const maxW = 112;
+        const maxH = 34;
         const scale = Math.min(maxW / cornerImg.width, maxH / cornerImg.height);
         const w = cornerImg.width * scale;
         const h = cornerImg.height * scale;
         page.drawImage(cornerImg, {
-          x: 24,
-          y: height - 62,
+          x: 22,
+          y: height - 48,
           width: w,
           height: h
         });
       }
 
+      // Subtle right-side badge in header area
+      const badgeText = 'DIAGNOSTIC LABORATORY';
+      const badgeWidth = fontBold.widthOfTextAtSize(badgeText, 7) + 14;
+      page.drawRectangle({
+        x: width - 22 - badgeWidth,
+        y: height - 38,
+        width: badgeWidth,
+        height: 16,
+        color: lightTint,
+        borderColor: borderSoft,
+        borderWidth: 0.6
+      });
+      page.drawText(badgeText, {
+        x: width - 22 - badgeWidth + 7,
+        y: height - 32.5,
+        size: 7,
+        font: fontBold,
+        color: teal
+      });
+
       // 2. Center 10% opacity watermark
       if (watermarkImg) {
-        const targetW = width * 0.56;
+        const targetW = width * 0.54;
         const scale = targetW / watermarkImg.width;
         const w = watermarkImg.width * scale;
         const h = watermarkImg.height * scale;
@@ -85,42 +110,58 @@ export default async function handler(req, res) {
         });
       }
 
-      // 3. Hide only bottom-most tie-up strip BELOW Doctor signature, QR & NABL logo
+      // 3. Clean bottom strip & professional two-tier Selfcare footer
       page.drawRectangle({
         x: 0,
         y: 0,
         width: width,
-        height: 36,
-        color: rgb(1, 1, 1)
+        height: 38,
+        color: lightTint
       });
 
-      // Add compact Selfcare footer
       page.drawLine({
-        start: { x: 20, y: 34 },
-        end: { x: width - 20, y: 34 },
-        thickness: 0.75,
-        color: rgb(0.65, 0.68, 0.72)
+        start: { x: 20, y: 38 },
+        end: { x: width - 20, y: 38 },
+        thickness: 1.1,
+        color: teal
       });
 
-      const footerLine1 =
-        'SELFCARE DIAGNOSTICS - Masjid Street, 4th Main Road, Mahatma Gandhi Nagar, Vettuvankeni, ECR, Chennai - 600115';
-      const footerLine2 =
-        `Phone: +91 7010174890 | Web: selfcarediagnostics.in | GSTIN: Verified | Thank you for choosing Selfcare Diagnostics! (Page ${i + 1} of ${totalPages})`;
-
-      page.drawText(footerLine1, {
-        x: 20,
-        y: 22,
-        size: 7.2,
+      const line1Left = 'SELFCARE DIAGNOSTICS';
+      const line1Right = 'Vettuvankeni, ECR, Chennai - 600115';
+      page.drawText(line1Left, {
+        x: 22,
+        y: 23,
+        size: 8,
         font: fontBold,
-        color: rgb(0.1, 0.12, 0.16)
+        color: navy
       });
 
-      page.drawText(footerLine2, {
-        x: 20,
-        y: 11,
+      const r1Width = fontRegular.widthOfTextAtSize(line1Right, 7.2);
+      page.drawText(line1Right, {
+        x: width - 22 - r1Width,
+        y: 23,
+        size: 7.2,
+        font: fontRegular,
+        color: slate
+      });
+
+      const line2Left = 'Masjid St, 4th Main Rd, MG Nagar  |  +91 7010174890  |  selfcarediagnostics.in';
+      const line2Right = `Page ${i + 1} of ${totalPages}`;
+      page.drawText(line2Left, {
+        x: 22,
+        y: 9.5,
         size: 6.8,
         font: fontRegular,
-        color: rgb(0.25, 0.28, 0.34)
+        color: slate
+      });
+
+      const r2Width = fontBold.widthOfTextAtSize(line2Right, 6.8);
+      page.drawText(line2Right, {
+        x: width - 22 - r2Width,
+        y: 9.5,
+        size: 6.8,
+        font: fontBold,
+        color: navy
       });
     }
 
