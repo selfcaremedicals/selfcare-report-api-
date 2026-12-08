@@ -53,30 +53,30 @@ export default async function handler(req, res) {
       const page = pages[i];
       const { width, height } = page.getSize();
 
-      // 1. Clean top header area & place crisp compact Selfcare logo
+      // 1. Top header strip (covers partner header/logo cleanly without touching patient block below)
       page.drawRectangle({
         x: 0,
-        y: height - 88,
+        y: height - 72,
         width: width,
-        height: 88,
+        height: 72,
         color: white
       });
 
       if (cornerImg) {
-        const maxW = 118;
-        const maxH = 38;
+        const maxW = 112;
+        const maxH = 34;
         const scale = Math.min(maxW / cornerImg.width, maxH / cornerImg.height);
         const w = cornerImg.width * scale;
         const h = cornerImg.height * scale;
         page.drawImage(cornerImg, {
           x: 22,
-          y: height - 48 - (h - 24) / 2,
+          y: height - 22 - h,
           width: w,
           height: h
         });
       }
 
-      // Subtle right-side badge in header area
+      // Right-side badge in header
       const badgeText = 'DIAGNOSTIC LABORATORY';
       const badgeWidth = fontBold.widthOfTextAtSize(badgeText, 7) + 14;
       page.drawRectangle({
@@ -96,46 +96,33 @@ export default async function handler(req, res) {
         color: teal
       });
 
-      // 2. Mask underlying Remedies center watermark & draw Selfcare watermark
+      // 2. Center watermark WITHOUT white box so report text/tables stay 100% visible
       if (watermarkImg) {
-        const targetW = width * 0.54;
+        const targetW = width * 0.50;
         const scale = targetW / watermarkImg.width;
         const w = watermarkImg.width * scale;
         const h = watermarkImg.height * scale;
-        const cx = (width - w) / 2;
-        const cy = (height - h) / 2;
-
-        // Solid white mask to hide underlying partner center watermark/lotus mark
-        page.drawRectangle({
-          x: cx - 10,
-          y: cy - 10,
-          width: w + 20,
-          height: h + 20,
-          color: white
-        });
-
-        // Selfcare watermark
         page.drawImage(watermarkImg, {
-          x: cx,
-          y: cy,
+          x: (width - w) / 2,
+          y: (height - h) / 2,
           width: w,
           height: h,
-          opacity: 0.12
+          opacity: 0.08
         });
       }
 
-      // 3. Clean bottom strip & professional two-tier Selfcare footer
+      // 3. Clean bottom strip & Selfcare footer
       page.drawRectangle({
         x: 0,
         y: 0,
         width: width,
-        height: 40,
+        height: 38,
         color: lightTint
       });
 
       page.drawLine({
-        start: { x: 20, y: 40 },
-        end: { x: width - 20, y: 40 },
+        start: { x: 20, y: 38 },
+        end: { x: width - 20, y: 38 },
         thickness: 1.1,
         color: teal
       });
@@ -144,7 +131,7 @@ export default async function handler(req, res) {
       const line1Right = 'Vettuvankeni, ECR, Chennai - 600115';
       page.drawText(line1Left, {
         x: 22,
-        y: 24,
+        y: 23,
         size: 8,
         font: fontBold,
         color: navy
@@ -153,7 +140,7 @@ export default async function handler(req, res) {
       const r1Width = fontRegular.widthOfTextAtSize(line1Right, 7.2);
       page.drawText(line1Right, {
         x: width - 22 - r1Width,
-        y: 24,
+        y: 23,
         size: 7.2,
         font: fontRegular,
         color: slate
@@ -163,7 +150,7 @@ export default async function handler(req, res) {
       const line2Right = `Page ${i + 1} of ${totalPages}`;
       page.drawText(line2Left, {
         x: 22,
-        y: 10,
+        y: 9.5,
         size: 6.8,
         font: fontRegular,
         color: slate
@@ -172,7 +159,7 @@ export default async function handler(req, res) {
       const r2Width = fontBold.widthOfTextAtSize(line2Right, 6.8);
       page.drawText(line2Right, {
         x: width - 22 - r2Width,
-        y: 10,
+        y: 9.5,
         size: 6.8,
         font: fontBold,
         color: navy
