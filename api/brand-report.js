@@ -32,6 +32,17 @@ export default async function handler(req, res) {
     const srcDoc = mupdf.Document.openDocument(inputBytes, 'application/pdf');
     const totalPages = srcDoc.countPages();
 
+    // Pre-decode watermark PNG/JPEG into an RGBA pixmap for pixel-level background compositing
+    let wmPixmap = null;
+    if (watermarkBase64) {
+      const wExt = (watermarkMime.includes('jpeg') || watermarkMime.includes('jpg')) ? 'image/jpeg' : 'image/png';
+      const wDoc = mupdf.Document.openDocument(Buffer.from(watermarkBase64, 'base64'), wExt);
+      if (wDoc.countPages() > 0) {
+        const wPage = wDoc.loadPage(0);
+        wmPixmap = wPage.toPixmap(mupdf.Matrix.identity, mupdf.ColorSpace.DeviceRGB, true, true);
+      }
+    }
+
     const outDoc = await PDFDocument.create();
     const fontBold = await outDoc.embedFont(StandardFonts.HelveticaBold);
     const fontRegular = await outDoc.embedFont(StandardFonts.Helvetica);
@@ -44,21 +55,12 @@ export default async function handler(req, res) {
         : await outDoc.embedPng(cBytes);
     }
 
-    let watermarkImg = null;
-    if (watermarkBase64) {
-      const wBytes = Buffer.from(watermarkBase64, 'base64');
-      watermarkImg = watermarkMime.includes('jpeg') || watermarkMime.includes('jpg')
-        ? await outDoc.embedJpg(wBytes)
-        : await outDoc.embedPng(wBytes);
-    }
-
     const navy = rgb(0.07, 0.16, 0.32);
     const teal = rgb(0.05, 0.48, 0.52);
     const slate = rgb(0.32, 0.36, 0.44);
     const lightTint = rgb(0.97, 0.985, 0.995);
     const white = rgb(1, 1, 1);
 
-    // Render scale: 200 DPI (200 / 72 ≈ 2.777) for sharp text & barcodes
     const dpiScale = 200 / 72;
     const matrix = mupdf.Matrix.scale(dpiScale, dpiScale);
 
@@ -68,24 +70,70 @@ export default async function handler(req, res) {
       const ptWidth = bounds[2] - bounds[0];
       const ptHeight = bounds[3] - bounds[1];
 
-      // Render page to RGBA pixmap
       const pixmap = srcPage.toPixmap(matrix, mupdf.ColorSpace.DeviceRGB, false, true);
       const pxWidth = pixmap.getWidth();
       const pxHeight = pixmap.getHeight();
-      const pixels = pixmap.getPixels(); // Uint8ClampedArray (R, G, B, A)
+      const pixels = pixmap.getPixels();
 
-      // Scrub faint background watermarks (lotus mark / light gray-pink-green tints) to pure white
-      // Keeps dark text, table borders, signatures, QR & barcodes intact
+      // Step A: Scrub faint background watermarks (Remedies lotus / light tints) to pure white
       for (let p = 0; p < pixels.length; p += 4) {
         const r = pixels[p];
         const g = pixels[p + 1];
         const b = pixels[p + 2];
-
-        // Faint watermark pixels have high brightness across all channels (> 208)
         if (r > 208 && g > 208 && b > 208) {
           pixels[p] = 255;
           pixels[p + 1] = 255;
           pixels[p + 2] = 255;
+        }
+      }
+
+      // Step B: Composite center watermark ONLY onto clean white background pixels
+      // (skips dark text, borders, signatures, QR & barcodes so watermark stays strictly behind them)
+      if (wmPixmap) {
+        const wmW = wmPixmap.getWidth();
+        const wmH = wmPixmap.getHeight();
+        const wmPixels = wmPixmap.getPixels(); // RGBA (4 channels)
+        const wmHasAlpha = wmPixmap.getNumberOfComponents() >= 4;
+
+        const targetW = Math.round(pxWidth * 0.46);
+        const scale = targetW / wmW;
+        const targetH = Math.round(wmH * scale);
+
+        const startX = Math.round((pxWidth - targetW) / 2);
+        const startY = Math.round((pxHeight - targetH) / 2);
+        const wmStrength = 0.11; // subtle watermark strength
+
+        for (let ty = 0; ty < targetH; ty++) {
+          const py = startY + ty;
+          if (py < 0 || py >= pxHeight) continue;
+          const sy = Math.min(wmH - 1, Math.floor(ty / scale));
+
+          for (let tx = 0; tx < targetW; tx++) {
+            const px = startX + tx;
+            if (px < 0 || px >= pxWidth) continue;
+            const sx = Math.min(wmW - 1, Math.floor(tx / scale));
+
+            const pIdx = (py * pxWidth + px) * 4;
+            const pr = pixels[pIdx];
+            const pg = pixels[pIdx + 1];
+            const pb = pixels[pIdx + 2];
+
+            // Only draw on near-white background pixels; leave text/boxes/lines untouched
+            if (pr > 242 && pg > 242 && pb > 242) {
+              const sIdx = (sy * wmW + sx) * pixmap.getNumberOfComponents();
+              const wr = wmPixels[sIdx];
+              const wg = wmPixels[sIdx + 1];
+              const wb = wmPixels[sIdx + 2];
+              const wa = wmHasAlpha ? (wmPixels[sIdx + 3] / 255) : 1;
+
+              const alpha = wa * wmStrength;
+              if (alpha > 0.005) {
+                pixels[pIdx] = Math.round(pr * (1 - alpha) + wr * alpha);
+                pixels[pIdx + 1] = Math.round(pg * (1 - alpha) + wg * alpha);
+                pixels[pIdx + 2] = Math.round(pb * (1 - alpha) + wb * alpha);
+              }
+            }
+          }
         }
       }
 
@@ -123,22 +171,7 @@ export default async function handler(req, res) {
         });
       }
 
-      // 2. Center Selfcare Watermark (on clean scrubbed background)
-      if (watermarkImg) {
-        const targetW = ptWidth * 0.48;
-        const scale = targetW / watermarkImg.width;
-        const w = watermarkImg.width * scale;
-        const h = watermarkImg.height * scale;
-        page.drawImage(watermarkImg, {
-          x: (ptWidth - w) / 2,
-          y: (ptHeight - h) / 2,
-          width: w,
-          height: h,
-          opacity: 0.10
-        });
-      }
-
-      // 3. Clean Bottom Strip (covers stray text below barcode/QR) + Selfcare Footer
+      // 2. Clean Bottom Strip (covers stray text below barcode/QR) + Selfcare Footer
       const footerH = 40;
       page.drawRectangle({
         x: 0,
