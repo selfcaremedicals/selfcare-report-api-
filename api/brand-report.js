@@ -47,6 +47,7 @@ export default async function handler(req, res) {
     const slate = rgb(0.32, 0.36, 0.44);
     const lightTint = rgb(0.96, 0.98, 0.99);
     const borderSoft = rgb(0.80, 0.85, 0.90);
+    const white = rgb(1, 1, 1);
 
     for (let i = 0; i < totalPages; i++) {
       const page = pages[i];
@@ -58,18 +59,18 @@ export default async function handler(req, res) {
         y: height - 88,
         width: width,
         height: 88,
-        color: rgb(1, 1, 1)
+        color: white
       });
 
       if (cornerImg) {
-        const maxW = 112;
-        const maxH = 34;
+        const maxW = 118;
+        const maxH = 38;
         const scale = Math.min(maxW / cornerImg.width, maxH / cornerImg.height);
         const w = cornerImg.width * scale;
         const h = cornerImg.height * scale;
         page.drawImage(cornerImg, {
           x: 22,
-          y: height - 48,
+          y: height - 48 - (h - 24) / 2,
           width: w,
           height: h
         });
@@ -95,18 +96,31 @@ export default async function handler(req, res) {
         color: teal
       });
 
-      // 2. Center 10% opacity watermark
+      // 2. Mask underlying Remedies center watermark & draw Selfcare watermark
       if (watermarkImg) {
         const targetW = width * 0.54;
         const scale = targetW / watermarkImg.width;
         const w = watermarkImg.width * scale;
         const h = watermarkImg.height * scale;
+        const cx = (width - w) / 2;
+        const cy = (height - h) / 2;
+
+        // Solid white mask to hide underlying partner center watermark/lotus mark
+        page.drawRectangle({
+          x: cx - 10,
+          y: cy - 10,
+          width: w + 20,
+          height: h + 20,
+          color: white
+        });
+
+        // Selfcare watermark
         page.drawImage(watermarkImg, {
-          x: (width - w) / 2,
-          y: (height - h) / 2,
+          x: cx,
+          y: cy,
           width: w,
           height: h,
-          opacity: 0.10
+          opacity: 0.12
         });
       }
 
@@ -115,13 +129,13 @@ export default async function handler(req, res) {
         x: 0,
         y: 0,
         width: width,
-        height: 38,
+        height: 40,
         color: lightTint
       });
 
       page.drawLine({
-        start: { x: 20, y: 38 },
-        end: { x: width - 20, y: 38 },
+        start: { x: 20, y: 40 },
+        end: { x: width - 20, y: 40 },
         thickness: 1.1,
         color: teal
       });
@@ -130,7 +144,7 @@ export default async function handler(req, res) {
       const line1Right = 'Vettuvankeni, ECR, Chennai - 600115';
       page.drawText(line1Left, {
         x: 22,
-        y: 23,
+        y: 24,
         size: 8,
         font: fontBold,
         color: navy
@@ -139,7 +153,7 @@ export default async function handler(req, res) {
       const r1Width = fontRegular.widthOfTextAtSize(line1Right, 7.2);
       page.drawText(line1Right, {
         x: width - 22 - r1Width,
-        y: 23,
+        y: 24,
         size: 7.2,
         font: fontRegular,
         color: slate
@@ -149,7 +163,7 @@ export default async function handler(req, res) {
       const line2Right = `Page ${i + 1} of ${totalPages}`;
       page.drawText(line2Left, {
         x: 22,
-        y: 9.5,
+        y: 10,
         size: 6.8,
         font: fontRegular,
         color: slate
@@ -158,7 +172,7 @@ export default async function handler(req, res) {
       const r2Width = fontBold.widthOfTextAtSize(line2Right, 6.8);
       page.drawText(line2Right, {
         x: width - 22 - r2Width,
-        y: 9.5,
+        y: 10,
         size: 6.8,
         font: fontBold,
         color: navy
