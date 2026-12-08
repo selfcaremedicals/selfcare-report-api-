@@ -46,14 +46,13 @@ export default async function handler(req, res) {
     const teal = rgb(0.05, 0.48, 0.52);
     const slate = rgb(0.32, 0.36, 0.44);
     const lightTint = rgb(0.97, 0.985, 0.995);
-    const borderSoft = rgb(0.78, 0.85, 0.90);
     const white = rgb(1, 1, 1);
 
     for (let i = 0; i < totalPages; i++) {
       const page = pages[i];
       const { width, height } = page.getSize();
 
-      // 1. Clean top header strip & place crisp Selfcare logo
+      // STEP 1: Top Header - Clean white area + Left Corner Logo (No right-side label)
       page.drawRectangle({
         x: 0,
         y: height - 72,
@@ -63,55 +62,42 @@ export default async function handler(req, res) {
       });
 
       if (cornerImg) {
-        const maxW = 112;
-        const maxH = 34;
+        const maxW = 116;
+        const maxH = 36;
         const scale = Math.min(maxW / cornerImg.width, maxH / cornerImg.height);
         const w = cornerImg.width * scale;
         const h = cornerImg.height * scale;
         page.drawImage(cornerImg, {
           x: 22,
-          y: height - 22 - h,
+          y: height - 20 - h,
           width: w,
           height: h
         });
       }
 
-      // Subtle right-side badge in header
-      const badgeText = 'DIAGNOSTIC LABORATORY';
-      const badgeWidth = fontBold.widthOfTextAtSize(badgeText, 7) + 14;
-      page.drawRectangle({
-        x: width - 22 - badgeWidth,
-        y: height - 38,
-        width: badgeWidth,
-        height: 16,
-        color: lightTint,
-        borderColor: borderSoft,
-        borderWidth: 0.6
-      });
-      page.drawText(badgeText, {
-        x: width - 22 - badgeWidth + 7,
-        y: height - 32.5,
-        size: 7,
-        font: fontBold,
-        color: teal
-      });
-
-      // 2. Center Selfcare watermark (without hiding report table text)
+      // STEP 2: Center Reports/Watermark Section - Clean White Background first
+      let centerBox = null;
       if (watermarkImg) {
-        const targetW = width * 0.50;
+        const targetW = width * 0.48;
         const scale = targetW / watermarkImg.width;
         const w = watermarkImg.width * scale;
         const h = watermarkImg.height * scale;
-        page.drawImage(watermarkImg, {
-          x: (width - w) / 2,
-          y: (height - h) / 2,
-          width: w,
-          height: h,
-          opacity: 0.08
+        const cx = (width - w) / 2;
+        const cy = (height - h) / 2;
+
+        // White background in center area before adding center logo
+        page.drawRectangle({
+          x: cx - 6,
+          y: cy - 6,
+          width: w + 12,
+          height: h + 12,
+          color: white
         });
+
+        centerBox = { x: cx, y: cy, width: w, height: h };
       }
 
-      // 3. Professional bottom footer (covers stray bottom text cleanly, no duplicate page number)
+      // STEP 3: Bottom Barcode & QR Below Area - Clean White Background first
       const footerH = 36;
       page.drawRectangle({
         x: 0,
@@ -121,6 +107,18 @@ export default async function handler(req, res) {
         color: white
       });
 
+      // STEP 4: Add Center Logo (Watermark) on top of Step 2 white background
+      if (watermarkImg && centerBox) {
+        page.drawImage(watermarkImg, {
+          x: centerBox.x,
+          y: centerBox.y,
+          width: centerBox.width,
+          height: centerBox.height,
+          opacity: 0.12
+        });
+      }
+
+      // STEP 5: Add Selfcare Footer on top of Step 3 white background
       page.drawRectangle({
         x: 0,
         y: 0,
@@ -129,7 +127,6 @@ export default async function handler(req, res) {
         color: lightTint
       });
 
-      // Thin two-tone top rule on footer
       page.drawLine({
         start: { x: 20, y: footerH },
         end: { x: width - 20, y: footerH },
@@ -144,7 +141,6 @@ export default async function handler(req, res) {
         color: navy
       });
 
-      // Left tier 1: Brand Name
       page.drawText('SELFCARE DIAGNOSTICS', {
         x: 22,
         y: 22,
@@ -153,7 +149,6 @@ export default async function handler(req, res) {
         color: navy
       });
 
-      // Left tier 2: Address
       page.drawText('Masjid St, 4th Main Rd, MG Nagar, Vettuvankeni, ECR, Chennai - 600115', {
         x: 22,
         y: 9.5,
@@ -162,7 +157,6 @@ export default async function handler(req, res) {
         color: slate
       });
 
-      // Right tier 1: Phone
       const rightTop = 'Helpline: +91 7010174890';
       const rightTopW = fontBold.widthOfTextAtSize(rightTop, 7.2);
       page.drawText(rightTop, {
@@ -173,7 +167,6 @@ export default async function handler(req, res) {
         color: teal
       });
 
-      // Right tier 2: Website
       const rightBot = 'selfcarediagnostics.in';
       const rightBotW = fontRegular.widthOfTextAtSize(rightBot, 6.8);
       page.drawText(rightBot, {
