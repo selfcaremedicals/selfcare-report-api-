@@ -56,7 +56,7 @@ export default async function handler(req, res) {
       const page = pages[i];
       const { width, height } = page.getSize();
 
-      // 1. Clean top header strip + compact Selfcare corner logo (keeps patient details untouched)
+      // 1. Clean top header strip + compact Selfcare corner logo
       page.drawRectangle({
         x: 0,
         y: height - 72,
@@ -79,7 +79,7 @@ export default async function handler(req, res) {
         });
       }
 
-      // 2. Clean two-line Selfcare footer at very bottom
+      // 2. Clean two-line Selfcare footer (covers stray bottom text, no duplicate page number)
       const footerH = 40;
       page.drawRectangle({
         x: 0,
