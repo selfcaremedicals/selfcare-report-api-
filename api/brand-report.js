@@ -18,9 +18,7 @@ export default async function handler(req, res) {
     const {
       pdfBase64,
       cornerLogoBase64,
-      cornerLogoMime = 'image/png',
-      watermarkBase64,
-      watermarkMime = 'image/png'
+      cornerLogoMime = 'image/png'
     } = req.body || {};
 
     if (!pdfBase64) {
@@ -45,19 +43,6 @@ export default async function handler(req, res) {
       }
     }
 
-    let watermarkImg = null;
-    if (watermarkBase64) {
-      const wBytes = Buffer.from(watermarkBase64, 'base64');
-      try {
-        watermarkImg =
-          watermarkMime.includes('jpeg') || watermarkMime.includes('jpg')
-            ? await pdfDoc.embedJpg(wBytes)
-            : await pdfDoc.embedPng(wBytes);
-      } catch (_) {
-        watermarkImg = null;
-      }
-    }
-
     const navy = rgb(0.07, 0.16, 0.32);
     const teal = rgb(0.05, 0.48, 0.52);
     const slate = rgb(0.32, 0.36, 0.44);
@@ -71,7 +56,7 @@ export default async function handler(req, res) {
       const page = pages[i];
       const { width, height } = page.getSize();
 
-      // 1. Clean top header strip + compact Selfcare corner logo
+      // 1. Clean top header strip + compact Selfcare corner logo (no center watermark)
       page.drawRectangle({
         x: 0,
         y: height - 72,
@@ -94,22 +79,7 @@ export default async function handler(req, res) {
         });
       }
 
-      // 2. Subtle center watermark
-      if (watermarkImg) {
-        const targetW = width * 0.46;
-        const scale = targetW / watermarkImg.width;
-        const w = watermarkImg.width * scale;
-        const h = watermarkImg.height * scale;
-        page.drawImage(watermarkImg, {
-          x: (width - w) / 2,
-          y: (height - h) / 2,
-          width: w,
-          height: h,
-          opacity: 0.08
-        });
-      }
-
-      // 3. Clean two-line Selfcare footer
+      // 2. Clean two-line Selfcare footer
       const footerH = 40;
       page.drawRectangle({
         x: 0,
