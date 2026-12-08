@@ -56,7 +56,7 @@ export default async function handler(req, res) {
       const page = pages[i];
       const { width, height } = page.getSize();
 
-      // 1. Clean top header strip + compact Selfcare corner logo
+      // 1. Clean top header strip + compact Selfcare corner logo (untouched)
       page.drawRectangle({
         x: 0,
         y: height - 72,
@@ -79,8 +79,8 @@ export default async function handler(req, res) {
         });
       }
 
-      // 2. Clean two-line Selfcare footer (covers stray bottom text, no duplicate page number)
-      const footerH = 40;
+      // 2. Stylish & clean Selfcare footer inside the footer box (no report ID, no page number)
+      const footerH = 44;
       page.drawRectangle({
         x: 0,
         y: 0,
@@ -106,49 +106,53 @@ export default async function handler(req, res) {
 
       page.drawLine({
         start: { x: 20, y: footerH },
-        end: { x: 150, y: footerH },
-        thickness: 1.8,
+        end: { x: 155, y: footerH },
+        thickness: 2,
         color: navy
       });
 
+      // Row 1: Brand Title + Thank you note on right
       page.drawText('SELFCARE DIAGNOSTICS', {
         x: 22,
-        y: 24,
-        size: 8.4,
+        y: 30,
+        size: 8.2,
         font: fontBold,
         color: navy
       });
 
+      const thanksText = 'Thank you for choosing Selfcare Diagnostics!';
+      const thanksW = fontRegular.widthOfTextAtSize(thanksText, 6.8);
+      page.drawText(thanksText, {
+        x: width - 22 - thanksW,
+        y: 30,
+        size: 6.8,
+        font: fontRegular,
+        color: teal
+      });
+
+      // Row 2: Full Address
       page.drawText(
-        'Masjid St, 4th Main Rd, MG Nagar, Vettuvankeni, ECR, Chennai - 600115',
+        'Masjid Street, 4th Main Road, Mahatma Gandhi Nagar, Vettuvankeni, ECR, Chennai - 600115',
         {
           x: 22,
-          y: 10,
-          size: 6.8,
+          y: 18.5,
+          size: 6.5,
           font: fontRegular,
           color: slate
         }
       );
 
-      const rightTop = 'Helpline: +91 7010174890';
-      const rightTopW = fontBold.widthOfTextAtSize(rightTop, 7.4);
-      page.drawText(rightTop, {
-        x: width - 22 - rightTopW,
-        y: 24,
-        size: 7.4,
-        font: fontBold,
-        color: teal
-      });
-
-      const rightBot = 'selfcarediagnostics.in';
-      const rightBotW = fontRegular.widthOfTextAtSize(rightBot, 7);
-      page.drawText(rightBot, {
-        x: width - 22 - rightBotW,
-        y: 10,
-        size: 7,
-        font: fontRegular,
-        color: slate
-      });
+      // Row 3: Phone, Web & GSTIN
+      page.drawText(
+        'Phone: +91 7010174890  |  Web: selfcarediagnostics.in  |  GSTIN: Verified',
+        {
+          x: 22,
+          y: 7.5,
+          size: 6.5,
+          font: fontBold,
+          color: navy
+        }
+      );
     }
 
     const outBytes = await pdfDoc.save();
