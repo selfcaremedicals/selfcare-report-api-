@@ -32,14 +32,24 @@ export default async function handler(req, res) {
     const srcDoc = mupdf.Document.openDocument(inputBytes, 'application/pdf');
     const totalPages = srcDoc.countPages();
 
-    // Pre-decode watermark PNG/JPEG into an RGBA pixmap for pixel-level background compositing
     let wmPixmap = null;
     if (watermarkBase64) {
-      const wExt = (watermarkMime.includes('jpeg') || watermarkMime.includes('jpg')) ? 'image/jpeg' : 'image/png';
-      const wDoc = mupdf.Document.openDocument(Buffer.from(watermarkBase64, 'base64'), wExt);
+      const wExt =
+        watermarkMime.includes('jpeg') || watermarkMime.includes('jpg')
+          ? 'image/jpeg'
+          : 'image/png';
+      const wDoc = mupdf.Document.openDocument(
+        Buffer.from(watermarkBase64, 'base64'),
+        wExt
+      );
       if (wDoc.countPages() > 0) {
         const wPage = wDoc.loadPage(0);
-        wmPixmap = wPage.toPixmap(mupdf.Matrix.identity, mupdf.ColorSpace.DeviceRGB, true, true);
+        wmPixmap = wPage.toPixmap(
+          mupdf.Matrix.identity,
+          mupdf.ColorSpace.DeviceRGB,
+          true,
+          true
+        );
       }
     }
 
@@ -50,9 +60,10 @@ export default async function handler(req, res) {
     let cornerImg = null;
     if (cornerLogoBase64) {
       const cBytes = Buffer.from(cornerLogoBase64, 'base64');
-      cornerImg = cornerLogoMime.includes('jpeg') || cornerLogoMime.includes('jpg')
-        ? await outDoc.embedJpg(cBytes)
-        : await outDoc.embedPng(cBytes);
+      cornerImg =
+        cornerLogoMime.includes('jpeg') || cornerLogoMime.includes('jpg')
+          ? await outDoc.embedJpg(cBytes)
+          : await outDoc.embedPng(cBytes);
     }
 
     const navy = rgb(0.07, 0.16, 0.32);
@@ -70,13 +81,19 @@ export default async function handler(req, res) {
       const ptWidth = bounds[2] - bounds[0];
       const ptHeight = bounds[3] - bounds[1];
 
-      const pixmap = srcPage.toPixmap(matrix, mupdf.ColorSpace.DeviceRGB, false, true);
+      const pixmap = srcPage.toPixmap(
+        matrix,
+        mupdf.ColorSpace.DeviceRGB,
+        false,
+        true
+      );
       const pxWidth = pixmap.getWidth();
       const pxHeight = pixmap.getHeight();
+      const pxComponents = pixmap.getNumberOfComponents();
       const pixels = pixmap.getPixels();
 
-      // Step A: Scrub faint background watermarks (Remedies lotus / light tints) to pure white
-      for (let p = 0; p < pixels.length; p += 4) {
+      // Step A: Scrub faint background watermarks to pure white
+      for (let p = 0; p < pixels.length; p += pxComponents) {
         const r = pixels[p];
         const g = pixels[p + 1];
         const b = pixels[p + 2];
@@ -87,13 +104,13 @@ export default async function handler(req, res) {
         }
       }
 
-      // Step B: Composite center watermark ONLY onto clean white background pixels
-      // (skips dark text, borders, signatures, QR & barcodes so watermark stays strictly behind them)
+      // Step B: Composite center watermark ONLY onto near-white background pixels
       if (wmPixmap) {
         const wmW = wmPixmap.getWidth();
         const wmH = wmPixmap.getHeight();
-        const wmPixels = wmPixmap.getPixels(); // RGBA (4 channels)
-        const wmHasAlpha = wmPixmap.getNumberOfComponents() >= 4;
+        const wmComponents = wmPixmap.getNumberOfComponents();
+        const wmPixels = wmPixmap.getPixels();
+        const wmHasAlpha = wmComponents >= 4;
 
         const targetW = Math.round(pxWidth * 0.46);
         const scale = targetW / wmW;
@@ -101,7 +118,7 @@ export default async function handler(req, res) {
 
         const startX = Math.round((pxWidth - targetW) / 2);
         const startY = Math.round((pxHeight - targetH) / 2);
-        const wmStrength = 0.11; // subtle watermark strength
+        const wmStrength = 0.11;
 
         for (let ty = 0; ty < targetH; ty++) {
           const py = startY + ty;
@@ -113,18 +130,17 @@ export default async function handler(req, res) {
             if (px < 0 || px >= pxWidth) continue;
             const sx = Math.min(wmW - 1, Math.floor(tx / scale));
 
-            const pIdx = (py * pxWidth + px) * 4;
+            const pIdx = (py * pxWidth + px) * pxComponents;
             const pr = pixels[pIdx];
             const pg = pixels[pIdx + 1];
             const pb = pixels[pIdx + 2];
 
-            // Only draw on near-white background pixels; leave text/boxes/lines untouched
             if (pr > 242 && pg > 242 && pb > 242) {
-              const sIdx = (sy * wmW + sx) * pixmap.getNumberOfComponents();
+              const sIdx = (sy * wmW + sx) * wmComponents;
               const wr = wmPixels[sIdx];
               const wg = wmPixels[sIdx + 1];
               const wb = wmPixels[sIdx + 2];
-              const wa = wmHasAlpha ? (wmPixels[sIdx + 3] / 255) : 1;
+              const wa = wmHasAlpha ? wmPixels[sIdx + 3] / 255 : 1;
 
               const alpha = wa * wmStrength;
               if (alpha > 0.005) {
@@ -148,7 +164,7 @@ export default async function handler(req, res) {
         height: ptHeight
       });
 
-      // 1. Clean Top Header + Left Selfcare Logo (no right-side label)
+      // 1. Clean Top Header + Left Selfcare Logo
       page.drawRectangle({
         x: 0,
         y: ptHeight - 72,
@@ -171,16 +187,8 @@ export default async function handler(req, res) {
         });
       }
 
-      // 2. Clean Bottom Strip (covers stray text below barcode/QR) + Selfcare Footer
+      // 2. Clean Bottom Strip + Selfcare Footer
       const footerH = 40;
-      page.drawRectangle({
-        x: 0,
-        y: 0,
-        width: ptWidth,
-        height: footerH,
-        color: white
-      });
-
       page.drawRectangle({
         x: 0,
         y: 0,
@@ -211,13 +219,16 @@ export default async function handler(req, res) {
         color: navy
       });
 
-      page.drawText('Masjid St, 4th Main Rd, MG Nagar, Vettuvankeni, ECR, Chennai - 600115', {
-        x: 22,
-        y: 10,
-        size: 6.8,
-        font: fontRegular,
-        color: slate
-      });
+      page.drawText(
+        'Masjid St, 4th Main Rd, MG Nagar, Vettuvankeni, ECR, Chennai - 600115',
+        {
+          x: 22,
+          y: 10,
+          size: 6.8,
+          font: fontRegular,
+          color: slate
+        }
+      );
 
       const rightTop = 'Helpline: +91 7010174890';
       const rightTopW = fontBold.widthOfTextAtSize(rightTop, 7.4);
