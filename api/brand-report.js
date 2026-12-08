@@ -1,4 +1,3 @@
-import * as mupdf from 'mupdf';
 import { PDFDocument, rgb, StandardFonts } from 'pdf-lib';
 
 export const config = {
@@ -28,42 +27,35 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: 'pdfBase64 is required' });
     }
 
-    const inputBytes = Buffer.from(pdfBase64, 'base64');
-    const srcDoc = mupdf.Document.openDocument(inputBytes, 'application/pdf');
-    const totalPages = srcDoc.countPages();
-
-    let wmPixmap = null;
-    if (watermarkBase64) {
-      const wExt =
-        watermarkMime.includes('jpeg') || watermarkMime.includes('jpg')
-          ? 'image/jpeg'
-          : 'image/png';
-      const wDoc = mupdf.Document.openDocument(
-        Buffer.from(watermarkBase64, 'base64'),
-        wExt
-      );
-      if (wDoc.countPages() > 0) {
-        const wPage = wDoc.loadPage(0);
-        wmPixmap = wPage.toPixmap(
-          mupdf.Matrix.identity,
-          mupdf.ColorSpace.DeviceRGB,
-          true,
-          true
-        );
-      }
-    }
-
-    const outDoc = await PDFDocument.create();
-    const fontBold = await outDoc.embedFont(StandardFonts.HelveticaBold);
-    const fontRegular = await outDoc.embedFont(StandardFonts.Helvetica);
+    const pdfBytes = Buffer.from(pdfBase64, 'base64');
+    const pdfDoc = await PDFDocument.load(pdfBytes);
+    const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+    const fontRegular = await pdfDoc.embedFont(StandardFonts.Helvetica);
 
     let cornerImg = null;
     if (cornerLogoBase64) {
       const cBytes = Buffer.from(cornerLogoBase64, 'base64');
-      cornerImg =
-        cornerLogoMime.includes('jpeg') || cornerLogoMime.includes('jpg')
-          ? await outDoc.embedJpg(cBytes)
-          : await outDoc.embedPng(cBytes);
+      try {
+        cornerImg =
+          cornerLogoMime.includes('jpeg') || cornerLogoMime.includes('jpg')
+            ? await pdfDoc.embedJpg(cBytes)
+            : await pdfDoc.embedPng(cBytes);
+      } catch (_) {
+        cornerImg = null;
+      }
+    }
+
+    let watermarkImg = null;
+    if (watermarkBase64) {
+      const wBytes = Buffer.from(watermarkBase64, 'base64');
+      try {
+        watermarkImg =
+          watermarkMime.includes('jpeg') || watermarkMime.includes('jpg')
+            ? await pdfDoc.embedJpg(wBytes)
+            : await pdfDoc.embedPng(wBytes);
+      } catch (_) {
+        watermarkImg = null;
+      }
     }
 
     const navy = rgb(0.07, 0.16, 0.32);
@@ -72,134 +64,72 @@ export default async function handler(req, res) {
     const lightTint = rgb(0.97, 0.985, 0.995);
     const white = rgb(1, 1, 1);
 
-    const dpiScale = 200 / 72;
-    const matrix = mupdf.Matrix.scale(dpiScale, dpiScale);
+    const pages = pdfDoc.getPages();
+    const totalPages = pages.length;
 
     for (let i = 0; i < totalPages; i++) {
-      const srcPage = srcDoc.loadPage(i);
-      const bounds = srcPage.getBounds();
-      const ptWidth = bounds[2] - bounds[0];
-      const ptHeight = bounds[3] - bounds[1];
+      const page = pages[i];
+      const { width, height } = page.getSize();
 
-      const pixmap = srcPage.toPixmap(
-        matrix,
-        mupdf.ColorSpace.DeviceRGB,
-        false,
-        true
-      );
-      const pxWidth = pixmap.getWidth();
-      const pxHeight = pixmap.getHeight();
-      const pxComponents = pixmap.getNumberOfComponents();
-      const pixels = pixmap.getPixels();
-
-      // Step A: Scrub faint background watermarks to pure white
-      for (let p = 0; p < pixels.length; p += pxComponents) {
-        const r = pixels[p];
-        const g = pixels[p + 1];
-        const b = pixels[p + 2];
-        if (r > 208 && g > 208 && b > 208) {
-          pixels[p] = 255;
-          pixels[p + 1] = 255;
-          pixels[p + 2] = 255;
-        }
-      }
-
-      // Step B: Composite center watermark ONLY onto near-white background pixels
-      if (wmPixmap) {
-        const wmW = wmPixmap.getWidth();
-        const wmH = wmPixmap.getHeight();
-        const wmComponents = wmPixmap.getNumberOfComponents();
-        const wmPixels = wmPixmap.getPixels();
-        const wmHasAlpha = wmComponents >= 4;
-
-        const targetW = Math.round(pxWidth * 0.46);
-        const scale = targetW / wmW;
-        const targetH = Math.round(wmH * scale);
-
-        const startX = Math.round((pxWidth - targetW) / 2);
-        const startY = Math.round((pxHeight - targetH) / 2);
-        const wmStrength = 0.11;
-
-        for (let ty = 0; ty < targetH; ty++) {
-          const py = startY + ty;
-          if (py < 0 || py >= pxHeight) continue;
-          const sy = Math.min(wmH - 1, Math.floor(ty / scale));
-
-          for (let tx = 0; tx < targetW; tx++) {
-            const px = startX + tx;
-            if (px < 0 || px >= pxWidth) continue;
-            const sx = Math.min(wmW - 1, Math.floor(tx / scale));
-
-            const pIdx = (py * pxWidth + px) * pxComponents;
-            const pr = pixels[pIdx];
-            const pg = pixels[pIdx + 1];
-            const pb = pixels[pIdx + 2];
-
-            if (pr > 242 && pg > 242 && pb > 242) {
-              const sIdx = (sy * wmW + sx) * wmComponents;
-              const wr = wmPixels[sIdx];
-              const wg = wmPixels[sIdx + 1];
-              const wb = wmPixels[sIdx + 2];
-              const wa = wmHasAlpha ? wmPixels[sIdx + 3] / 255 : 1;
-
-              const alpha = wa * wmStrength;
-              if (alpha > 0.005) {
-                pixels[pIdx] = Math.round(pr * (1 - alpha) + wr * alpha);
-                pixels[pIdx + 1] = Math.round(pg * (1 - alpha) + wg * alpha);
-                pixels[pIdx + 2] = Math.round(pb * (1 - alpha) + wb * alpha);
-              }
-            }
-          }
-        }
-      }
-
-      const cleanPngBytes = pixmap.asPNG();
-      const pageImg = await outDoc.embedPng(cleanPngBytes);
-
-      const page = outDoc.addPage([ptWidth, ptHeight]);
-      page.drawImage(pageImg, {
-        x: 0,
-        y: 0,
-        width: ptWidth,
-        height: ptHeight
-      });
-
-      // 1. Clean Top Header + Left Selfcare Logo
+      // 1. Clean top header strip + compact Selfcare corner logo
       page.drawRectangle({
         x: 0,
-        y: ptHeight - 72,
-        width: ptWidth,
+        y: height - 72,
+        width: width,
         height: 72,
         color: white
       });
 
       if (cornerImg) {
-        const maxW = 118;
-        const maxH = 38;
+        const maxW = 115;
+        const maxH = 36;
         const scale = Math.min(maxW / cornerImg.width, maxH / cornerImg.height);
         const w = cornerImg.width * scale;
         const h = cornerImg.height * scale;
         page.drawImage(cornerImg, {
           x: 22,
-          y: ptHeight - 20 - h,
+          y: height - 20 - h,
           width: w,
           height: h
         });
       }
 
-      // 2. Clean Bottom Strip + Selfcare Footer
+      // 2. Subtle center watermark
+      if (watermarkImg) {
+        const targetW = width * 0.46;
+        const scale = targetW / watermarkImg.width;
+        const w = watermarkImg.width * scale;
+        const h = watermarkImg.height * scale;
+        page.drawImage(watermarkImg, {
+          x: (width - w) / 2,
+          y: (height - h) / 2,
+          width: w,
+          height: h,
+          opacity: 0.08
+        });
+      }
+
+      // 3. Clean two-line Selfcare footer
       const footerH = 40;
       page.drawRectangle({
         x: 0,
         y: 0,
-        width: ptWidth,
+        width: width,
+        height: footerH,
+        color: white
+      });
+
+      page.drawRectangle({
+        x: 0,
+        y: 0,
+        width: width,
         height: footerH,
         color: lightTint
       });
 
       page.drawLine({
         start: { x: 20, y: footerH },
-        end: { x: ptWidth - 20, y: footerH },
+        end: { x: width - 20, y: footerH },
         thickness: 1.2,
         color: teal
       });
@@ -233,7 +163,7 @@ export default async function handler(req, res) {
       const rightTop = 'Helpline: +91 7010174890';
       const rightTopW = fontBold.widthOfTextAtSize(rightTop, 7.4);
       page.drawText(rightTop, {
-        x: ptWidth - 22 - rightTopW,
+        x: width - 22 - rightTopW,
         y: 24,
         size: 7.4,
         font: fontBold,
@@ -243,7 +173,7 @@ export default async function handler(req, res) {
       const rightBot = 'selfcarediagnostics.in';
       const rightBotW = fontRegular.widthOfTextAtSize(rightBot, 7);
       page.drawText(rightBot, {
-        x: ptWidth - 22 - rightBotW,
+        x: width - 22 - rightBotW,
         y: 10,
         size: 7,
         font: fontRegular,
@@ -251,7 +181,7 @@ export default async function handler(req, res) {
       });
     }
 
-    const outBytes = await outDoc.save();
+    const outBytes = await pdfDoc.save();
     return res.status(200).json({
       success: true,
       pageCount: totalPages,
