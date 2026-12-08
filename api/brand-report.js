@@ -45,15 +45,15 @@ export default async function handler(req, res) {
     const navy = rgb(0.07, 0.16, 0.32);
     const teal = rgb(0.05, 0.48, 0.52);
     const slate = rgb(0.32, 0.36, 0.44);
-    const lightTint = rgb(0.96, 0.98, 0.99);
-    const borderSoft = rgb(0.80, 0.85, 0.90);
+    const lightTint = rgb(0.97, 0.985, 0.995);
+    const borderSoft = rgb(0.78, 0.85, 0.90);
     const white = rgb(1, 1, 1);
 
     for (let i = 0; i < totalPages; i++) {
       const page = pages[i];
       const { width, height } = page.getSize();
 
-      // 1. Top header strip (covers partner header/logo cleanly without touching patient block below)
+      // 1. Clean top header strip & place crisp Selfcare logo
       page.drawRectangle({
         x: 0,
         y: height - 72,
@@ -76,7 +76,7 @@ export default async function handler(req, res) {
         });
       }
 
-      // Right-side badge in header
+      // Subtle right-side badge in header
       const badgeText = 'DIAGNOSTIC LABORATORY';
       const badgeWidth = fontBold.widthOfTextAtSize(badgeText, 7) + 14;
       page.drawRectangle({
@@ -96,7 +96,7 @@ export default async function handler(req, res) {
         color: teal
       });
 
-      // 2. Center watermark WITHOUT white box so report text/tables stay 100% visible
+      // 2. Center Selfcare watermark (without hiding report table text)
       if (watermarkImg) {
         const targetW = width * 0.50;
         const scale = targetW / watermarkImg.width;
@@ -111,58 +111,77 @@ export default async function handler(req, res) {
         });
       }
 
-      // 3. Clean bottom strip & Selfcare footer
+      // 3. Professional bottom footer (covers stray bottom text cleanly, no duplicate page number)
+      const footerH = 36;
       page.drawRectangle({
         x: 0,
         y: 0,
         width: width,
-        height: 38,
+        height: footerH,
+        color: white
+      });
+
+      page.drawRectangle({
+        x: 0,
+        y: 0,
+        width: width,
+        height: footerH,
         color: lightTint
       });
 
+      // Thin two-tone top rule on footer
       page.drawLine({
-        start: { x: 20, y: 38 },
-        end: { x: width - 20, y: 38 },
-        thickness: 1.1,
+        start: { x: 20, y: footerH },
+        end: { x: width - 20, y: footerH },
+        thickness: 1.2,
         color: teal
       });
 
-      const line1Left = 'SELFCARE DIAGNOSTICS';
-      const line1Right = 'Vettuvankeni, ECR, Chennai - 600115';
-      page.drawText(line1Left, {
+      page.drawLine({
+        start: { x: 20, y: footerH },
+        end: { x: 145, y: footerH },
+        thickness: 1.6,
+        color: navy
+      });
+
+      // Left tier 1: Brand Name
+      page.drawText('SELFCARE DIAGNOSTICS', {
         x: 22,
-        y: 23,
-        size: 8,
+        y: 22,
+        size: 8.2,
         font: fontBold,
         color: navy
       });
 
-      const r1Width = fontRegular.widthOfTextAtSize(line1Right, 7.2);
-      page.drawText(line1Right, {
-        x: width - 22 - r1Width,
-        y: 23,
+      // Left tier 2: Address
+      page.drawText('Masjid St, 4th Main Rd, MG Nagar, Vettuvankeni, ECR, Chennai - 600115', {
+        x: 22,
+        y: 9.5,
+        size: 6.7,
+        font: fontRegular,
+        color: slate
+      });
+
+      // Right tier 1: Phone
+      const rightTop = 'Helpline: +91 7010174890';
+      const rightTopW = fontBold.widthOfTextAtSize(rightTop, 7.2);
+      page.drawText(rightTop, {
+        x: width - 22 - rightTopW,
+        y: 22,
         size: 7.2,
-        font: fontRegular,
-        color: slate
-      });
-
-      const line2Left = 'Masjid St, 4th Main Rd, MG Nagar  |  +91 7010174890  |  selfcarediagnostics.in';
-      const line2Right = `Page ${i + 1} of ${totalPages}`;
-      page.drawText(line2Left, {
-        x: 22,
-        y: 9.5,
-        size: 6.8,
-        font: fontRegular,
-        color: slate
-      });
-
-      const r2Width = fontBold.widthOfTextAtSize(line2Right, 6.8);
-      page.drawText(line2Right, {
-        x: width - 22 - r2Width,
-        y: 9.5,
-        size: 6.8,
         font: fontBold,
-        color: navy
+        color: teal
+      });
+
+      // Right tier 2: Website
+      const rightBot = 'selfcarediagnostics.in';
+      const rightBotW = fontRegular.widthOfTextAtSize(rightBot, 6.8);
+      page.drawText(rightBot, {
+        x: width - 22 - rightBotW,
+        y: 9.5,
+        size: 6.8,
+        font: fontRegular,
+        color: slate
       });
     }
 
