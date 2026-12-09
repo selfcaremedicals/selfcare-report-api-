@@ -26,7 +26,18 @@ export default async function handler(req, res) {
     }
 
     const pdfBytes = Buffer.from(pdfBase64, 'base64');
-    const pdfDoc = await PDFDocument.load(pdfBytes);
+
+    let pdfDoc;
+    try {
+      pdfDoc = await PDFDocument.load(pdfBytes, { ignoreEncryption: true });
+    } catch (loadErr) {
+      return res.status(422).json({
+        error:
+          'Unable to load encrypted/protected PDF: ' +
+          (loadErr && loadErr.message ? loadErr.message : 'Encrypted PDF')
+      });
+    }
+
     const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
     const fontRegular = await pdfDoc.embedFont(StandardFonts.Helvetica);
 
@@ -56,7 +67,7 @@ export default async function handler(req, res) {
       const page = pages[i];
       const { width, height } = page.getSize();
 
-      // 1. Clean top header strip + compact Selfcare corner logo (untouched)
+      // 1. Clean top header strip + compact Selfcare corner logo
       page.drawRectangle({
         x: 0,
         y: height - 72,
@@ -79,7 +90,7 @@ export default async function handler(req, res) {
         });
       }
 
-      // 2. Stylish & clean Selfcare footer inside the footer box (no report ID, no page number)
+      // 2. Clean & stylish Selfcare footer inside footer box (no report ID, no page number)
       const footerH = 44;
       page.drawRectangle({
         x: 0,
@@ -111,7 +122,6 @@ export default async function handler(req, res) {
         color: navy
       });
 
-      // Row 1: Brand Title + Thank you note on right
       page.drawText('SELFCARE DIAGNOSTICS', {
         x: 22,
         y: 30,
@@ -130,7 +140,6 @@ export default async function handler(req, res) {
         color: teal
       });
 
-      // Row 2: Full Address
       page.drawText(
         'Masjid Street, 4th Main Road, Mahatma Gandhi Nagar, Vettuvankeni, ECR, Chennai - 600115',
         {
@@ -142,7 +151,6 @@ export default async function handler(req, res) {
         }
       );
 
-      // Row 3: Phone, Web & GSTIN
       page.drawText(
         'Phone: +91 7010174890  |  Web: selfcarediagnostics.in  |  GSTIN: Verified',
         {
