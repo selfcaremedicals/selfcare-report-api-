@@ -21,11 +21,14 @@ export default async function handler(req, res) {
       cornerLogoMime = 'image/png'
     } = req.body || {};
 
-    if (!pdfBase64) {
+    if (!pdfBase64 || typeof pdfBase64 !== 'string') {
       return res.status(400).json({ error: 'pdfBase64 is required' });
     }
 
     const pdfBytes = Buffer.from(pdfBase64, 'base64');
+    if (!pdfBytes || pdfBytes.length === 0) {
+      return res.status(400).json({ error: 'Invalid or empty PDF buffer' });
+    }
 
     let pdfDoc;
     try {
@@ -42,11 +45,12 @@ export default async function handler(req, res) {
     const fontRegular = await pdfDoc.embedFont(StandardFonts.Helvetica);
 
     let cornerImg = null;
-    if (cornerLogoBase64) {
+    if (cornerLogoBase64 && typeof cornerLogoBase64 === 'string') {
       const cBytes = Buffer.from(cornerLogoBase64, 'base64');
       try {
         cornerImg =
-          cornerLogoMime.includes('jpeg') || cornerLogoMime.includes('jpg')
+          String(cornerLogoMime).toLowerCase().includes('jpeg') ||
+          String(cornerLogoMime).toLowerCase().includes('jpg')
             ? await pdfDoc.embedJpg(cBytes)
             : await pdfDoc.embedPng(cBytes);
       } catch (_) {
@@ -170,6 +174,6 @@ export default async function handler(req, res) {
       brandedPdfBase64: Buffer.from(outBytes).toString('base64')
     });
   } catch (err) {
-    return res.status(500).json({ error: err.message || 'Branding failed' });
+    return res.status(500).json({ error: err && err.message ? err.message : 'Branding failed' });
   }
 }
