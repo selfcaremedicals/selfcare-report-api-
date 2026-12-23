@@ -18,7 +18,8 @@ export default async function handler(req, res) {
     const {
       pdfBase64,
       cornerLogoBase64,
-      cornerLogoMime = 'image/png'
+      cornerLogoMime = 'image/png',
+      withBranding = true
     } = req.body || {};
 
     if (!pdfBase64 || typeof pdfBase64 !== 'string') {
@@ -45,7 +46,7 @@ export default async function handler(req, res) {
     const fontRegular = await pdfDoc.embedFont(StandardFonts.Helvetica);
 
     let cornerImg = null;
-    if (cornerLogoBase64 && typeof cornerLogoBase64 === 'string') {
+    if (withBranding && cornerLogoBase64 && typeof cornerLogoBase64 === 'string') {
       const cBytes = Buffer.from(cornerLogoBase64, 'base64');
       try {
         cornerImg =
@@ -71,7 +72,7 @@ export default async function handler(req, res) {
       const page = pages[i];
       const { width, height } = page.getSize();
 
-      // 1. Clean top header strip + compact Selfcare corner logo
+      // 1. Always mask tie-up lab top header
       page.drawRectangle({
         x: 0,
         y: height - 72,
@@ -80,21 +81,7 @@ export default async function handler(req, res) {
         color: white
       });
 
-      if (cornerImg) {
-        const maxW = 115;
-        const maxH = 36;
-        const scale = Math.min(maxW / cornerImg.width, maxH / cornerImg.height);
-        const w = cornerImg.width * scale;
-        const h = cornerImg.height * scale;
-        page.drawImage(cornerImg, {
-          x: 22,
-          y: height - 20 - h,
-          width: w,
-          height: h
-        });
-      }
-
-      // 2. Clean & stylish Selfcare footer inside footer box (no report ID, no page number)
+      // 2. Always mask tie-up lab bottom footer
       const footerH = 44;
       page.drawRectangle({
         x: 0,
@@ -104,67 +91,84 @@ export default async function handler(req, res) {
         color: white
       });
 
-      page.drawRectangle({
-        x: 0,
-        y: 0,
-        width: width,
-        height: footerH,
-        color: lightTint
-      });
-
-      page.drawLine({
-        start: { x: 20, y: footerH },
-        end: { x: width - 20, y: footerH },
-        thickness: 1.2,
-        color: teal
-      });
-
-      page.drawLine({
-        start: { x: 20, y: footerH },
-        end: { x: 155, y: footerH },
-        thickness: 2,
-        color: navy
-      });
-
-      page.drawText('SELFCARE DIAGNOSTICS', {
-        x: 22,
-        y: 30,
-        size: 8.2,
-        font: fontBold,
-        color: navy
-      });
-
-      const thanksText = 'Thank you for choosing Selfcare Diagnostics!';
-      const thanksW = fontRegular.widthOfTextAtSize(thanksText, 6.8);
-      page.drawText(thanksText, {
-        x: width - 22 - thanksW,
-        y: 30,
-        size: 6.8,
-        font: fontRegular,
-        color: teal
-      });
-
-      page.drawText(
-        'Masjid Street, 4th Main Road, Mahatma Gandhi Nagar, Vettuvankeni, ECR, Chennai - 600115',
-        {
-          x: 22,
-          y: 18.5,
-          size: 6.5,
-          font: fontRegular,
-          color: slate
+      // 3. Add Selfcare logo & footer ONLY when withBranding === true
+      if (withBranding) {
+        if (cornerImg) {
+          const maxW = 115;
+          const maxH = 36;
+          const scale = Math.min(maxW / cornerImg.width, maxH / cornerImg.height);
+          const w = cornerImg.width * scale;
+          const h = cornerImg.height * scale;
+          page.drawImage(cornerImg, {
+            x: 22,
+            y: height - 20 - h,
+            width: w,
+            height: h
+          });
         }
-      );
 
-      page.drawText(
-        'Phone: +91 7010174890  |  Web: selfcarediagnostics.in  |  GSTIN: Verified',
-        {
+        page.drawRectangle({
+          x: 0,
+          y: 0,
+          width: width,
+          height: footerH,
+          color: lightTint
+        });
+
+        page.drawLine({
+          start: { x: 20, y: footerH },
+          end: { x: width - 20, y: footerH },
+          thickness: 1.2,
+          color: teal
+        });
+
+        page.drawLine({
+          start: { x: 20, y: footerH },
+          end: { x: 155, y: footerH },
+          thickness: 2,
+          color: navy
+        });
+
+        page.drawText('SELFCARE DIAGNOSTICS', {
           x: 22,
-          y: 7.5,
-          size: 6.5,
+          y: 30,
+          size: 8.2,
           font: fontBold,
           color: navy
-        }
-      );
+        });
+
+        const thanksText = 'Thank you for choosing Selfcare Diagnostics!';
+        const thanksW = fontRegular.widthOfTextAtSize(thanksText, 6.8);
+        page.drawText(thanksText, {
+          x: width - 22 - thanksW,
+          y: 30,
+          size: 6.8,
+          font: fontRegular,
+          color: teal
+        });
+
+        page.drawText(
+          'Masjid Street, 4th Main Road, Mahatma Gandhi Nagar, Vettuvankeni, ECR, Chennai - 600115',
+          {
+            x: 22,
+            y: 18.5,
+            size: 6.5,
+            font: fontRegular,
+            color: slate
+          }
+        );
+
+        page.drawText(
+          'Phone: +91 7010174890  |  Web: selfcarediagnostics.in  |  GSTIN: Verified',
+          {
+            x: 22,
+            y: 7.5,
+            size: 6.5,
+            font: fontBold,
+            color: navy
+          }
+        );
+      }
     }
 
     const outBytes = await pdfDoc.save();
