@@ -9,6 +9,10 @@ export const config = {
   maxDuration: 60
 };
 
+function stripBase64Prefix(value = '') {
+  return String(value).replace(/^data:[^;]+;base64,/, '').trim();
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
@@ -26,7 +30,8 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: 'pdfBase64 is required' });
     }
 
-    const pdfBytes = Buffer.from(pdfBase64, 'base64');
+    const cleanPdfBase64 = stripBase64Prefix(pdfBase64);
+    const pdfBytes = Buffer.from(cleanPdfBase64, 'base64');
     if (!pdfBytes || pdfBytes.length === 0) {
       return res.status(400).json({ error: 'Invalid or empty PDF buffer' });
     }
@@ -45,17 +50,21 @@ export default async function handler(req, res) {
     const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
     const fontRegular = await pdfDoc.embedFont(StandardFonts.Helvetica);
 
+    const isBranded = Boolean(withBranding);
     let cornerImg = null;
-    if (withBranding && cornerLogoBase64 && typeof cornerLogoBase64 === 'string') {
-      const cBytes = Buffer.from(cornerLogoBase64, 'base64');
-      try {
-        cornerImg =
-          String(cornerLogoMime).toLowerCase().includes('jpeg') ||
-          String(cornerLogoMime).toLowerCase().includes('jpg')
-            ? await pdfDoc.embedJpg(cBytes)
-            : await pdfDoc.embedPng(cBytes);
-      } catch (_) {
-        cornerImg = null;
+    if (isBranded && cornerLogoBase64 && typeof cornerLogoBase64 === 'string') {
+      const cleanLogoBase64 = stripBase64Prefix(cornerLogoBase64);
+      const cBytes = Buffer.from(cleanLogoBase64, 'base64');
+      if (cBytes.length > 0) {
+        try {
+          const mimeLower = String(cornerLogoMime).toLowerCase();
+          cornerImg =
+            mimeLower.includes('jpeg') || mimeLower.includes('jpg')
+              ? await pdfDoc.embedJpg(cBytes)
+              : await pdfDoc.embedPng(cBytes);
+        } catch (_) {
+          cornerImg = null;
+        }
       }
     }
 
@@ -92,8 +101,8 @@ export default async function handler(req, res) {
       });
 
       // 3. Add Selfcare logo & footer ONLY when withBranding === true
-      if (withBranding) {
-        if (cornerImg) {
+      if (isBranded) {
+        if (cornerImg && cornerImg.width > 0 && cornerImg.height > 0) {
           const maxW = 115;
           const maxH = 36;
           const scale = Math.min(maxW / cornerImg.width, maxH / cornerImg.height);
