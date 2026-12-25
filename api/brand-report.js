@@ -13,6 +13,28 @@ function stripBase64Prefix(value = '') {
   return String(value).replace(/^data:[^;]+;base64,/, '').trim();
 }
 
+async function embedLogoSafe(pdfDoc, base64, mime = 'image/png') {
+  if (!base64 || typeof base64 !== 'string') return null;
+  const clean = stripBase64Prefix(base64);
+  if (!clean) return null;
+
+  const bytes = Buffer.from(clean, 'base64');
+  if (!bytes || bytes.length === 0) return null;
+
+  const mimeLower = String(mime || '').toLowerCase();
+  const preferJpg = mimeLower.includes('jpeg') || mimeLower.includes('jpg');
+
+  try {
+    return preferJpg ? await pdfDoc.embedJpg(bytes) : await pdfDoc.embedPng(bytes);
+  } catch (_) {
+    try {
+      return preferJpg ? await pdfDoc.embedPng(bytes) : await pdfDoc.embedJpg(bytes);
+    } catch (__) {
+      return null;
+    }
+  }
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
@@ -51,22 +73,9 @@ export default async function handler(req, res) {
     const fontRegular = await pdfDoc.embedFont(StandardFonts.Helvetica);
 
     const isBranded = Boolean(withBranding);
-    let cornerImg = null;
-    if (isBranded && cornerLogoBase64 && typeof cornerLogoBase64 === 'string') {
-      const cleanLogoBase64 = stripBase64Prefix(cornerLogoBase64);
-      const cBytes = Buffer.from(cleanLogoBase64, 'base64');
-      if (cBytes.length > 0) {
-        try {
-          const mimeLower = String(cornerLogoMime).toLowerCase();
-          cornerImg =
-            mimeLower.includes('jpeg') || mimeLower.includes('jpg')
-              ? await pdfDoc.embedJpg(cBytes)
-              : await pdfDoc.embedPng(cBytes);
-        } catch (_) {
-          cornerImg = null;
-        }
-      }
-    }
+    const cornerImg = isBranded
+      ? await embedLogoSafe(pdfDoc, cornerLogoBase64, cornerLogoMime)
+      : null;
 
     const navy = rgb(0.07, 0.16, 0.32);
     const teal = rgb(0.05, 0.48, 0.52);
@@ -180,10 +189,21 @@ export default async function handler(req, res) {
       }
     }
 
-    const outBytes = await pdfDoc.save();
+    let outBytes;
+    try {
+      outBytes = await pdfDoc.save();
+    } catch (saveErr) {
+      return res.status(422).json({
+        error:
+          'Unable to save PDF (possibly encrypted/restricted): ' +
+          (saveErr && saveErr.message ? saveErr.message : 'Save failed')
+      });
+    }
+
     return res.status(200).json({
       success: true,
       pageCount: totalPages,
+      logoApplied: Boolean(cornerImg),
       brandedPdfBase64: Buffer.from(outBytes).toString('base64')
     });
   } catch (err) {
